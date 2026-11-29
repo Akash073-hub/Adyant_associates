@@ -585,7 +585,7 @@ def payment_plans(env: dict[str, str]) -> list[dict[str, Any]]:
             "badge": "LIVE MOCK INTERVIEW // 1:1",
             "format": "Focused 1:1 mock interview",
             "coach": "Senior QA interviewer",
-            "amount_inr": parse_inr("MOCK_INTERVIEW_FEE_INR", 1999),
+            "amount_inr": parse_inr("MOCK_INTERVIEW_FEE_INR", 1),
             "currency": currency,
             "requires_preferred_time": True,
         },
@@ -595,7 +595,7 @@ def payment_plans(env: dict[str, str]) -> list[dict[str, Any]]:
             "badge": "LEADERSHIP PROGRAM // SELF-PACED + COHORT",
             "format": "GenAI, AI Agents, MCP & n8n",
             "coach": "Adyant Associates QA Faculty",
-            "amount_inr": parse_inr("AI_QA_PROGRAM_FEE_INR", 4999),
+            "amount_inr": parse_inr("AI_QA_PROGRAM_FEE_INR", 1),
             "currency": currency,
             "requires_preferred_time": False,
         },
@@ -605,7 +605,7 @@ def payment_plans(env: dict[str, str]) -> list[dict[str, Any]]:
             "badge": "CAREER PREP // FRAMEWORKS & PLAYBOOKS",
             "format": "Self-paced interview prep",
             "coach": "Senior QA Leadership Mentors",
-            "amount_inr": parse_inr("INTERVIEW_PREP_FEE_INR", 2499),
+            "amount_inr": parse_inr("INTERVIEW_PREP_FEE_INR", 1),
             "currency": currency,
             "requires_preferred_time": False,
         },
@@ -1060,6 +1060,59 @@ def create_app(
             member["name"] = name
             persistence.write(data, sha)
         return jsonify({"email": email, "name": name, "has_password": bool(member.get("password_hash")), "message": "Profile updated."})
+
+    @app.get("/api/student/dashboard")
+    def student_dashboard() -> Any:
+        email = require_student()
+        data, _ = persistence.read()
+        programs, _ = catalog_records(data)
+        programs_by_id = {program["id"]: program for program in programs}
+        user_record = next(
+            (user for user in data["users"] if user.get("email", "").strip().lower() == email),
+            None,
+        )
+        student_bookings = [
+            item for item in reversed(data["bookings"])
+            if item.get("email", "").strip().lower() == email
+        ]
+        student_payments = [
+            item for item in reversed(data["payments"])
+            if item.get("email", "").strip().lower() == email
+        ]
+        enrolled_programs: list[dict[str, Any]] = []
+        seen_program_ids: set[str] = set()
+        for item in student_bookings:
+            if str(item.get("status", "")).lower() not in {"paid", "confirmed", "active"}:
+                continue
+            plan_id = str(item.get("plan_id") or "ready-mock-preparation").strip()
+            if plan_id in seen_program_ids:
+                continue
+            seen_program_ids.add(plan_id)
+            catalog_program = programs_by_id.get(plan_id, {
+                "id": plan_id,
+                "title": plan_id.replace("-", " ").title(),
+                "type": "Enrolled Program",
+                "format": "Active access",
+                "description": "Your enrolled Adyant Associates program.",
+                "status": "available",
+            })
+            enrolled_programs.append({
+                **catalog_program,
+                "enrollment_status": item.get("status", "paid"),
+                "booking_id": item.get("id", ""),
+                "paid_date": item.get("paid_date") or item.get("created_date", ""),
+                "paid_time": item.get("paid_time") or item.get("created_time", ""),
+                "preferred_time": item.get("preferred_time", ""),
+                "amount_inr": item.get("amount_inr", 0),
+                "razorpay_payment_id": item.get("razorpay_payment_id", ""),
+            })
+        return jsonify({
+            "email": email,
+            "name": user_record.get("name", "") if user_record else "",
+            "enrolled_programs": enrolled_programs,
+            "bookings": student_bookings,
+            "payments": student_payments,
+        })
 
     @app.post("/api/student-leads")
     def student_lead() -> Any:

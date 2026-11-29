@@ -231,6 +231,19 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.store.data["payments"][0]["razorpay_payment_id"], "pay_test_777")
         self.assertTrue(any(u["email"] == "asha@example.com" and u["is_member"] for u in self.store.data["users"]))
 
+        login_res = client.post("/api/auth/login", json={"email": "asha@example.com"})
+        self.assertEqual(login_res.status_code, 200)
+        student_token = login_res.json["token"]
+        dash_res = client.get(
+            "/api/student/dashboard",
+            headers={"Authorization": f"Bearer {student_token}"},
+        )
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertEqual(len(dash_res.json["enrolled_programs"]), 1)
+        self.assertEqual(dash_res.json["enrolled_programs"][0]["id"], "ready-mock-preparation")
+        self.assertEqual(dash_res.json["enrolled_programs"][0]["razorpay_payment_id"], "pay_test_777")
+        self.assertEqual(len(dash_res.json["bookings"]), 1)
+
     def test_razorpay_webhook_marks_booking_paid(self):
         self.store.data = {
             "bookings": [{

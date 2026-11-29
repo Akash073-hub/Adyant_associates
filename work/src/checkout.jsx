@@ -17,7 +17,7 @@ const FALLBACK_PLANS = [
     badge: 'LIVE MOCK INTERVIEW // 1:1',
     format: 'Focused 1:1 mock interview',
     coach: 'Senior QA interviewer',
-    amount_inr: 1999,
+    amount_inr: 1,
     currency: 'INR',
     requires_preferred_time: true,
   },
@@ -27,7 +27,7 @@ const FALLBACK_PLANS = [
     badge: 'LEADERSHIP PROGRAM // SELF-PACED + COHORT',
     format: 'GenAI, AI Agents, MCP & n8n',
     coach: 'Adyant Associates QA Faculty',
-    amount_inr: 4999,
+    amount_inr: 1,
     currency: 'INR',
     requires_preferred_time: false,
   },
@@ -37,7 +37,7 @@ const FALLBACK_PLANS = [
     badge: 'CAREER PREP // FRAMEWORKS & PLAYBOOKS',
     format: 'Self-paced interview prep',
     coach: 'Senior QA Leadership Mentors',
-    amount_inr: 2499,
+    amount_inr: 1,
     currency: 'INR',
     requires_preferred_time: false,
   },
@@ -165,8 +165,8 @@ function PaymentPanel({ method, setMethod, copied, copyUpi, razorpayReady }) {
       </div>
     </div>
     <div className="share-grid">
-      <button type="button" onClick={() => { window.location.href = 'mailto:?subject=Adyant%20Associates%20Enrollment&body=Complete%20enrollment%20at%20' + encodeURIComponent(window.location.href); }}>✉ <span><strong>Share this to Email</strong><small>Send checkout link to finance or team</small></span></button>
-      <button type="button" onClick={() => { window.open('https://wa.me/?text=' + encodeURIComponent(`Adyant Associates Checkout: ${window.location.href}`), '_blank', 'noreferrer'); }}>◉ <span><strong>Share this to WhatsApp</strong><small>Instant checkout link &amp; program details</small></span></button>
+      <button type="button" onClick={() => { window.location.href = 'mailto:?subject=Adyant%20Associates%20Enrollment&body=' + encodeURIComponent(window.location.href); }}>✉ <span><strong>Share this to Email</strong><small>Share the checkout link</small></span></button>
+      <button type="button" onClick={() => { window.open('https://wa.me/?text=' + encodeURIComponent(window.location.href), '_blank', 'noreferrer'); }}>◉ <span><strong>Share this to WhatsApp</strong><small>Share the checkout link</small></span></button>
     </div>
   </section>;
 }
@@ -194,7 +194,7 @@ function QrCode() { return <div className="qr-code"><i /><i /><i /><span>AA</spa
 
 function OrderSummary({ method, paymentConfig }) {
   const plans = paymentConfig.plans || FALLBACK_PLANS;
-  const [selectedPlanId, setSelectedPlanId] = useState(() => {
+  const [selectedPlanId] = useState(() => {
     const queryPlan = new URLSearchParams(window.location.search).get('plan');
     return FALLBACK_PLANS.some((plan) => plan.id === queryPlan) ? queryPlan : FALLBACK_PLANS[0].id;
   });
@@ -286,11 +286,11 @@ function OrderSummary({ method, paymentConfig }) {
       const normalizedEmail = email.trim().toLowerCase();
       window.localStorage.setItem('adyant_student_email', normalizedEmail);
 
-      const razorpayMethodMap = {
-        upi: { upi: true },
-        card: { card: true },
-        bank: { netbanking: true },
-      };
+      const preferredBlock = method === 'card'
+        ? { name: 'Pay with Card', instruments: [{ method: 'card' }] }
+        : method === 'bank'
+          ? { name: 'Pay with Netbanking', instruments: [{ method: 'netbanking' }] }
+          : { name: 'Pay via UPI / QR', instruments: [{ method: 'upi' }] };
 
       const razorpayOptions = {
         key: orderResponse.key_id,
@@ -302,6 +302,7 @@ function OrderSummary({ method, paymentConfig }) {
         prefill: {
           name: name.trim(),
           email: normalizedEmail,
+          ...(method === 'upi' ? { method: 'upi' } : {}),
         },
         notes: {
           booking_id: orderResponse.booking.id,
@@ -310,7 +311,23 @@ function OrderSummary({ method, paymentConfig }) {
         theme: {
           color: '#2563eb',
         },
-        ...(razorpayMethodMap[method] ? { method: razorpayMethodMap[method] } : {}),
+        method: {
+          upi: true,
+          card: true,
+          netbanking: true,
+          wallet: true,
+        },
+        config: {
+          display: {
+            blocks: {
+              preferred: preferredBlock,
+            },
+            sequence: ['block.preferred'],
+            preferences: {
+              show_default_blocks: true,
+            },
+          },
+        },
         handler: async (response) => {
           setSubmitting(true);
           setPaymentStatus('Verifying payment signature…');
@@ -384,20 +401,6 @@ function OrderSummary({ method, paymentConfig }) {
   }
 
   return <section className="summary-column"><form className="summary-card checkout-booking-form" onSubmit={handleRazorpayPayment}>
-    <span className="summary-label">01 // PROGRAM SELECTION</span>
-    <div className="plan-selector" role="radiogroup" aria-label="Select program">
-      {plans.map((plan) => (
-        <button
-          key={plan.id}
-          type="button"
-          className={`plan-option ${activePlan.id === plan.id ? 'selected' : ''}`}
-          onClick={() => { setSelectedPlanId(plan.id); setBookingError(''); }}
-        >
-          <strong>{plan.title}</strong>
-          <span>{formatInr(plan.amount_inr)}</span>
-        </button>
-      ))}
-    </div>
     <h2>{activePlan.title}</h2>
     <b className="summary-badge">{activePlan.badge}</b>
     <div className="summary-meta">
